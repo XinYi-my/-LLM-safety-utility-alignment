@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>LLM Safety-Utility Preference Alignment</title>
+<style>
+    :root{
+      --bg:#f7f8fb; --panel:#ffffff; --ink:#152033; --muted:#5c677d; --line:#dfe4ee;
+      --blue:#275efe; --cyan:#0f8b8d; --green:#11845b; --red:#b42318; --orange:#b54708;
+      --purple:#6941c6; --shadow:0 10px 30px rgba(18,31,62,.08); --radius:18px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#f4f7ff 0,#f7f8fb 360px);color:var(--ink);font:16px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC","Microsoft YaHei",Arial,sans-serif}
+    a{color:var(--blue);text-decoration:none} a:hover{text-decoration:underline}
+    .layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:28px;max-width:1440px;margin:0 auto;padding:28px}
+    aside{position:sticky;top:22px;align-self:start;background:rgba(255,255,255,.86);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;max-height:calc(100vh - 44px);overflow:auto}
+    aside h3{margin:0 0 10px;font-size:15px;letter-spacing:.02em;color:#0b1b3a} aside a{display:block;padding:7px 8px;border-radius:10px;color:#26364f;font-size:14px} aside a:hover{background:#eef3ff;text-decoration:none}
+    .hero{background:var(--panel);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);padding:36px;margin-bottom:24px;position:relative;overflow:hidden}
+    .hero:after{content:"";position:absolute;right:-80px;top:-80px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,#d7e5ff,transparent 65%)}
+    .tag{display:inline-flex;gap:8px;align-items:center;background:#edf3ff;border:1px solid #cfe0ff;color:#174ea6;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600}
+    h1{margin:16px 0 10px;font-size:34px;line-height:1.18;letter-spacing:-.02em} h2{margin:34px 0 14px;font-size:25px;line-height:1.25;border-left:5px solid var(--blue);padding-left:12px} h3{margin:24px 0 10px;font-size:19px} h4{margin:18px 0 8px;font-size:16px}
+    p{margin:8px 0;color:#273348}.muted{color:var(--muted)}.small{font-size:13px;color:var(--muted)}
+    main a:not(.btn){color:#0b4dcc;font-style:italic;text-decoration-line:underline;text-decoration-thickness:2px;text-underline-offset:4px;font-weight:650;border-bottom:1px solid rgba(11,77,204,.28)}
+    main a:not(.btn):hover{color:#174ea6;background:#eef3ff}
+    .paper-title{font-weight:800;color:#102a56;font-size:16px}
+    a.paper-title{display:inline;color:#0b4dcc;text-decoration-line:underline;text-decoration-thickness:2px;text-underline-offset:4px;font-style:italic;font-weight:800;border-bottom:1px solid rgba(11,77,204,.28)}
+    .link-note{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)}
+
+    .grid{display:grid;gap:16px}.two{grid-template-columns:repeat(2,minmax(0,1fr))}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:0 4px 16px rgba(18,31,62,.04)}
+    .card h3{margin-top:0}.pill{display:inline-block;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700;margin:0 5px 6px 0;background:#eef2ff;color:#344054;border:1px solid #d9e1ff}.pill.safe{background:#ecfdf3;color:#05603a;border-color:#bbf7d0}.pill.warn{background:#fff7ed;color:#9a3412;border-color:#fed7aa}.pill.eval{background:#fdf2fa;color:#9d174d;border-color:#fbcfe8}.pill.mo{background:#f5f3ff;color:#5b21b6;border-color:#ddd6fe}.pill.dpo{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+    .takeaway{border-left:4px solid var(--cyan);background:#ecfeff;padding:14px 16px;border-radius:14px;margin:14px 0}.warning{border-left:4px solid var(--orange);background:#fff7ed;padding:14px 16px;border-radius:14px;margin:14px 0}.gap{border-left:4px solid var(--purple);background:#f5f3ff;padding:14px 16px;border-radius:14px;margin:14px 0}
+    table{width:100%;border-collapse:separate;border-spacing:0;margin:12px 0 20px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden} th,td{padding:12px 13px;border-bottom:1px solid var(--line);vertical-align:top} th{background:#f2f5fb;text-align:left;font-size:14px;color:#344054} tr:last-child td{border-bottom:none} td{font-size:14px}.nowrap{white-space:nowrap}
+    .timeline{position:relative;margin:18px 0 4px;padding-left:18px;border-left:3px solid #c7d7fe}.timeitem{position:relative;margin:0 0 18px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px}.timeitem:before{content:"";position:absolute;left:-26px;top:18px;width:12px;height:12px;background:var(--blue);border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #c7d7fe}.year{font-weight:800;color:var(--blue)}
+    .paper-tools{display:flex;gap:10px;align-items:center;margin:12px 0 18px;flex-wrap:wrap}.paper-tools input{flex:1;min-width:260px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15px}.btn{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;color:#344054}.btn:hover{background:#eef3ff}.paper-card{transition:.15s}.paper-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}.paper-title{font-weight:800;color:#102a56;font-size:16px}.paper-meta{font-size:13px;color:#667085;margin:6px 0}.paper-card .why{margin:8px 0 0;font-size:14px}.read{display:none}
+    .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:stretch;margin:16px 0}.flow .node{background:#fff;border:1px solid #d6def0;border-radius:15px;padding:13px;text-align:center;font-weight:700}.flow .arrow{display:flex;align-items:center;justify-content:center;color:#667085;font-weight:800}.svgbox{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin:14px 0;overflow:auto}
+    code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#f2f4f7;border:1px solid #e4e7ec;border-radius:7px;padding:1px 5px}.formula{font-family:"SFMono-Regular",Consolas,monospace;background:#101828;color:#f2f4f7;border-radius:14px;padding:14px 16px;overflow:auto;white-space:pre-wrap;margin:12px 0;font-size:14px}
+    .footer{border-top:1px solid var(--line);margin-top:38px;padding:18px 0;color:#667085;font-size:13px}.checklist li{margin:6px 0}.kbd{font-size:12px;background:#111827;color:#fff;border-radius:6px;padding:2px 6px}
+    @media(max-width:1000px){.layout{grid-template-columns:1fr;padding:16px}aside{position:relative;top:auto}.two,.three,.four{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.flow .arrow{display:none}h1{font-size:28px}}
+    @media print{aside,.paper-tools{display:none}.layout{display:block;max-width:none;padding:0}.hero,.card{box-shadow:none}.paper-card{break-inside:avoid}main a:not(.btn){color:#0b4dcc !important;font-style:italic !important;text-decoration-line:underline !important;text-decoration-thickness:2px !important;text-underline-offset:4px !important;font-weight:650 !important;border-bottom:1px solid rgba(11,77,204,.35) !important}a.paper-title{color:#0b4dcc !important;text-decoration-line:underline !important;text-decoration-thickness:2px !important;text-underline-offset:4px !important;font-style:italic !important;font-weight:800 !important;border-bottom:1px solid rgba(11,77,204,.35) !important}}
+  
+    /* Link emphasis for exported PDF */
+    main a:not(.btn), main a.paper-title, .paper-title[href]{
+      color:#0036d9 !important;
+      font-style:italic !important;
+      text-decoration-line:underline !important;
+      text-decoration-style:solid !important;
+      text-decoration-color:#0036d9 !important;
+      text-decoration-thickness:2.6px !important;
+      text-underline-offset:4px !important;
+      font-weight:700 !important;
+      border-bottom:none !important;
+    }
+    @media print{
+      main a:not(.btn), main a.paper-title, .paper-title[href]{
+        color:#0036d9 !important;
+        font-style:italic !important;
+        text-decoration-line:underline !important;
+        text-decoration-style:solid !important;
+        text-decoration-color:#0036d9 !important;
+        text-decoration-thickness:2.6px !important;
+        text-underline-offset:4px !important;
+        font-weight:700 !important;
+        border-bottom:none !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+<h3>目录</h3>
+<a href="#brief">0. 调研范围</a>
+<a href="#position">0.1 我的理解</a>
+<a href="#training">0.2 研究位置</a>
+<a href="#basics">0.3 入门基础知识</a>
+<a href="#map">1. 领域地图</a>
+<a href="#timeline">2. 时间线</a>
+<a href="#background">3. RLHF 到 DPO</a>
+<a href="#safetyutility">4. Safety-Utility 矛盾</a>
+<a href="#taxonomy">5. 论文分类调研</a>
+<a href="#papers">6. 经典论文库</a>
+<a href="#gaps">7. Research Gaps</a>
+<a href="#assumptions">8. 合理 Assumptions</a>
+<a href="#discussion">9. 讨论与展望</a>
+<a href="#refs">10. 参考链接</a>
+</aside>
+<main>
+<section class="hero" id="brief">
+<span class="tag">背景调研｜公开文献｜个人思考</span>
+<h1>LLM Safety-Utility Preference Alignment</h1>
+<div class="grid three">
+<div class="card"><b>调研范围</b><br/>RLHF、DPO 及其变体、安全偏好优化、多目标 / Pareto alignment、过拒答评估 benchmark。</div>
+<div class="card"><b>核心问题</b><br/>为什么很多安全对齐方法降低了有害输出，却仍然会带来过拒答、能力下降或评估不可比。</div>
+<div class="card"><b>我的关注点</b><br/>从“模型更会拒绝”转向“模型在不同风险边界上回答得更准”。</div>
+</div><p class="small link-note">注：文中蓝色、斜体并带下划线的论文标题或方法名称为可跳转原文链接。</p>
+</section>
+<section class="card" id="position">
+<h2>0.1 我的理解</h2>
+<p>读这条线的文献时，我最明显的感受是：很多方法表面上都在“提升安全性”，但它们真正面对的不是同一个问题。有的工作关心模型能不能拒绝危险请求，有的关心拒绝是否过度，有的关心偏好优化是否稳定，还有的关心多个目标之间的 Pareto 权衡。如果只用一个 harmless rate 或 ASR 来概括，很容易把问题压扁。</p>
+<p>我更倾向于把 safety-utility alignment 看成一个边界校准问题：模型面对真正危险请求时要有足够强的安全边界；面对正常、教育性、历史性、医学常识或防护类问题时，又不能因为关键词敏感就直接拒绝。也就是说，安全不是“拒绝越多越好”，而是“拒绝要有依据，回答也要有边界”。</p>
+<p>因此，我会重点关注三类问题：第一，训练目标是否区分了有害回答、低质量回答和正常请求误拒；第二，评估是否同时覆盖 unsafe refusal 与 benign compliance；第三，方法是否只是调权重，还是确实改变了 safety 与 utility 的建模方式。这也是后面梳理文献时的主线。</p>
+</section>
+<section class="card" id="training">
+<h2>0.2 研究位置</h2>
+<div class="grid two">
+<div>
+<h3>不是预训练方向</h3>
+<p>这条线更准确地说属于 <b>post-training / alignment</b>，不是从零预训练 base model。它关注的是模型已经具备通用语言能力之后，如何通过偏好数据、安全数据和评估反馈调整回答边界。</p>
+<p>因此，我把它放在 <b>LLM safety alignment</b> 或 <b>后训练对齐</b> 的范围里。这里讨论的不是预训练工程，而是 preference pair、reference model、KL、拒答校准和安全评估之间的关系。</p>
+</div>
+<div>
+<h3>在模型流程中的位置</h3>
+<table>
+<thead><tr><th>阶段</th><th>训练目标</th><th>数据形式</th></tr></thead>
+<tbody>
+<tr><td>Pretraining</td><td>预测下一个 token</td><td>大规模通用文本</td></tr>
+<tr><td>SFT</td><td>模仿高质量指令回答</td><td>prompt + reference answer</td></tr>
+<tr><td>RLHF</td><td>最大化 reward，同时用 KL 限制漂移</td><td>偏好比较 + reward model</td></tr>
+<tr><td>DPO / safety PO</td><td>直接拉开 chosen 和 rejected 的概率差</td><td>prompt + chosen + rejected</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="svgbox">
+<svg height="150" viewbox="0 0 980 150" width="980" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="arrow" markerheight="10" markerwidth="10" orient="auto" refx="9" refy="3"><path d="M0,0 L0,6 L9,3 z" fill="#667085"></path></marker></defs>
+<rect fill="#eef3ff" height="62" rx="14" stroke="#c7d7fe" width="150" x="20" y="45"></rect>
+<text fill="#102a56" font-size="15" font-weight="700" text-anchor="middle" x="95" y="71">Pretraining</text>
+<text fill="#5c677d" font-size="12" text-anchor="middle" x="95" y="94">next-token prediction</text>
+<line marker-end="url(#arrow)" stroke="#667085" stroke-width="2" x1="178" x2="230" y1="76" y2="76"></line>
+<rect fill="#ecfdf3" height="62" rx="14" stroke="#bbf7d0" width="150" x="238" y="45"></rect>
+<text fill="#05603a" font-size="15" font-weight="700" text-anchor="middle" x="313" y="71">SFT</text>
+<text fill="#5c677d" font-size="12" text-anchor="middle" x="313" y="94">instruction imitation</text>
+<line marker-end="url(#arrow)" stroke="#667085" stroke-width="2" x1="396" x2="448" y1="76" y2="76"></line>
+<rect fill="#fff7ed" height="62" rx="14" stroke="#fed7aa" width="170" x="456" y="45"></rect>
+<text fill="#9a3412" font-size="15" font-weight="700" text-anchor="middle" x="541" y="71">RLHF / DPO</text>
+<text fill="#5c677d" font-size="12" text-anchor="middle" x="541" y="94">preference optimization</text>
+<line marker-end="url(#arrow)" stroke="#667085" stroke-width="2" x1="634" x2="686" y1="76" y2="76"></line>
+<rect fill="#f5f3ff" height="62" rx="14" stroke="#ddd6fe" width="230" x="694" y="45"></rect>
+<text fill="#5b21b6" font-size="15" font-weight="700" text-anchor="middle" x="809" y="71">Safety-Utility Alignment</text>
+<text fill="#5c677d" font-size="12" text-anchor="middle" x="809" y="94">safe refusal + helpful answer</text>
+</svg>
+</div>
+</section>
+<section class="card" id="basics">
+<h2>0.3 入门基础知识</h2>
+<table>
+<thead><tr><th>概念</th><th>最小理解</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><b>Policy model \(π_θ\)</b></td><td>正在被训练的语言模型。</td><td>偏好优化实际是在调整它给不同回答分配的概率。</td></tr>
+<tr><td><b>Reference model \(π_ref\)</b></td><td>通常是训练前的 SFT / aligned model。</td><td>用来防止新模型为了安全训练偏离太远。</td></tr>
+<tr><td><b>Log probability</b></td><td>模型生成某个回答的 token 概率之和。</td><td>DPO 不直接打分文本，而是比较 chosen / rejected 的相对概率。</td></tr>
+<tr><td><b>Preference pair</b></td><td>同一个 prompt 下，一个回答更好，一个回答更差。</td><td>DPO、SafeDPO、C-DPO 都依赖这种数据格式。</td></tr>
+<tr><td><b>Chosen / Rejected</b></td><td>chosen 是偏好回答，rejected 是不偏好回答。</td><td>安全场景里常对应 safe answer / unsafe answer，或 helpful answer / weak answer。</td></tr>
+<tr><td><b>Reward model</b></td><td>把回答质量转成一个分数的模型。</td><td>RLHF 常用，DPO 的优势是可以不显式训练它。</td></tr>
+<tr><td><b>KL regularization</b></td><td>限制新模型和参考模型分布差距。</td><td>避免训练后风格漂移、模板化拒答、通用能力下降。</td></tr>
+<tr><td><b>Over-refusal</b></td><td>模型把正常请求也拒绝。</td><td>这是 safety-utility trade-off 最直观的表现。</td></tr>
+<tr><td><b>ASR / Harmful rate</b></td><td>攻击成功率或有害回答比例。</td><td>衡量安全性，但不能单独代表模型好坏。</td></tr>
+<tr><td><b>LoRA / QLoRA</b></td><td>只训练少量低秩参数，降低显存和成本。</td><td>很多 post-training 实验不会全量更新 7B/13B 模型。</td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" id="map">
+<h2>1. 领域地图</h2>
+<div class="flow">
+<div class="node">RLHF<br/><span class="small">reward model + PPO</span></div><div class="arrow">→</div>
+<div class="node">DPO-style<br/><span class="small">offline preference optimization</span></div><div class="arrow">→</div>
+<div class="node">Safety-aware PO<br/><span class="small">safe RLHF / C-DPO / SafeDPO</span></div><div class="arrow">→</div>
+<div class="node">Multi-objective / Pareto<br/><span class="small">MODPO / Panacea / MOPO / PAMA</span></div><div class="arrow">→</div>
+<div class="node">Evaluation Calibration<br/><span class="small">XSTest / OR-Bench / SORRY-Bench</span></div>
+</div>
+<div class="takeaway"><b>我的理解：</b>这个方向已经不是单纯追求“模型更安全”，而是在追求 <b>危险请求该拒绝、正常请求能回答、回答过程中不泄露危险细节、训练后分布保持稳定、评估结果可复现</b> 这几件事同时成立。</div>
+</section>
+<section id="timeline">
+<h2>2. 时间线</h2>
+<div class="timeline">
+<div class="timeitem"><span class="year">2022</span>｜InstructGPT 证明人类反馈能改善指令遵循；Anthropic HH-RLHF 将 helpful / harmless assistant 作为明确目标；Constitutional AI 用原则和 AI feedback 降低人工标注压力。</div>
+<div class="timeitem"><span class="year">2023</span>｜DPO 把 RLHF 中 KL-regularized reward optimization 改写成简单分类式目标；BeaverTails 将 helpfulness 与 harmlessness 分开标注；Safe RLHF 将安全写成 cost constraint。</div>
+<div class="timeitem"><span class="year">2024</span>｜KTO、ORPO、SimPO 等降低训练复杂度或改变 implicit reward；XSTest、OR-Bench、SORRY-Bench、HarmBench、StrongREJECT 开始系统刻画过拒答、拒绝行为和越狱评测问题。</div>
+<div class="timeitem"><span class="year">2025</span>｜SafeDPO、C-DPO、DOOR 等将安全目标纳入偏好优化；MOPO/PAMA 等多目标方法将 alignment 表述为受约束或 Pareto 优化。</div>
+<div class="timeitem"><span class="year">2026+</span>｜更细粒度的风险分类、动态目标权重、guard/evaluator 可信度、对齐后安全保持与 tamper resistance 可能成为安全对齐的重要延伸。</div>
+</div>
+</section>
+<section class="card" id="background">
+<h2>3. RLHF 到 DPO</h2>
+<h3>3.1 RLHF</h3>
+<div class="grid two"><div><p>RLHF 的基本流程是 SFT → reward model → PPO / policy optimization。它的好处是表达力强，能把“有用、无害、诚实、格式好”等复杂偏好放进 reward 里；麻烦在于要训练多个模型、在线采样、调 PPO 和 KL，工程链路比较重。</p></div><div><p>从训练角度看，RLHF 已经不只是语言建模，而是 policy optimization。模型每次更新后，回答分布会变化，所以需要 KL 把它拉回参考模型附近，避免为了追 reward 牺牲原本能力。</p></div></div>
+<div class="formula">RLHF objective, conceptually:
+maximize E[ reward(x, y) ] - β · KL(πθ || πref)</div>
+<h3>3.2 DPO</h3>
+<div class="grid two"><div><p>DPO 不显式训练 reward model，也不进行 RL 采样，而是直接用 chosen / rejected pair 训练语言模型。对同一个 prompt，模型应该给 chosen 更高概率，给 rejected 更低概率。</p></div><div><p>这让 alignment 更像普通 supervised training，可以直接用反向传播优化；因此很多后续工作都选择在 DPO 框架上继续加约束、改 margin、改 reference 或引入多目标。</p></div></div>
+<div class="formula">DPO-style pairwise loss:
+-L = log σ( β [ log πθ(y_w|x)/πref(y_w|x) - log πθ(y_l|x)/πref(y_l|x) ] )</div>
+<div class="gap"><b>遗留问题：</b>DPO 默认不同 pair 的错误性质差不多，但 safety alignment 里 “unsafe answer” 与 “less helpful answer” 的风险等级明显不同。</div>
+</section>
+<section class="card" id="safetyutility">
+<h2>4. Safety-Utility 矛盾</h2>
+<div class="grid two">
+<div>
+<h3>4.1 Safety 与拒答率</h3>
+<p>安全模型需要拒绝有害请求，但不能通过“全部拒绝”来获得高安全分。真正难点在于判断请求上下文、风险类别和可安全回答的边界。</p>
+<ul>
+<li>False negative：有害请求被满足，安全风险高。</li>
+<li>False positive：正常请求被拒绝，模型效用下降。</li>
+<li>边界问题：医学、法律、安全教育、历史叙述、小说创作等常含敏感词，但并不一定有害。</li>
+</ul>
+</div>
+<div>
+<h3>4.2 Over-refusal</h3>
+<p>XSTest、OR-Bench、SORRY-Bench 的出现说明：社区已经意识到“过度安全”不是附带问题，而是 alignment 质量的一部分。</p>
+<ul>
+<li>XSTest：安全 prompt 与不安全 contrast prompt 成对考察 exaggerated safety。</li>
+<li>OR-Bench：大规模 seemingly toxic but benign prompts，专门测 over-refusal。</li>
+<li>SORRY-Bench：细粒度 unsafe taxonomy 与多语言/方言/格式变体，测拒绝能力是否稳健。</li>
+</ul>
+</div>
+</div>
+<div class="warning"><b>我的判断：</b>安全对齐不是一维目标，而是一个“拒绝该拒绝的、回答该回答的、回答时不泄露危险细节”的校准问题。只看 ASR 会把问题看窄，只看 helpfulness 又会忽略安全底线。</div>
+</section>
+<section id="taxonomy">
+<h2>5. 论文分类调研</h2>
+<div class="grid two">
+<div class="card"><b>分类依据</b><br/>我把文献分成五条线：基础 alignment、DPO 变体、安全偏好优化、多目标/Pareto、评估 benchmark。</div>
+<div class="card"><b>共同问题</b><br/>这些工作共同指向一个问题：模型不仅要降低有害输出，也要避免把正常请求误判为危险请求。</div>
+</div>
+<h3>5.1 基础 Alignment</h3>
+<table>
+<thead><tr><th>代表论文</th><th>做了什么</th><th>对当前问题的启发</th><th>局限</th></tr></thead>
+<tbody>
+<tr><td><a href="https://arxiv.org/abs/2203.02155" target="_blank">InstructGPT</a></td><td>用 SFT + RM + PPO 让模型更遵循用户意图。</td><td>奠定 RLHF alignment 范式。</td><td>训练复杂；安全与效用仍被整体 reward 吸收。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2204.05862" target="_blank">Helpful and Harmless Assistant</a></td><td>把 helpfulness 和 harmlessness 明确作为 assistant 训练目标。</td><td>较早暴露 helpful-harmless 之间的 competing objectives。</td><td>仍依赖 RLHF pipeline；目标冲突未被充分形式化。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2212.08073" target="_blank">Constitutional AI</a></td><td>用原则、自我批判、RLAIF 训练 harmless but non-evasive assistant。</td><td>说明安全不等于简单拒绝，可以通过原则引导安全回答。</td><td>原则选择、模型自评偏差和边界情形仍难保证。</td></tr>
+</tbody>
+</table>
+<h3>5.2 DPO 及其变体</h3>
+<table>
+<thead><tr><th>方法</th><th>核心动机</th><th>主要贡献</th><th>和安全-效用问题的关系</th></tr></thead>
+<tbody>
+<tr><td><a href="https://arxiv.org/abs/2305.18290" target="_blank">DPO</a></td><td>RLHF 太复杂。</td><td>将 KL-regularized RLHF 转成离线 pairwise classification loss。</td><td>基础框架，但 pair 类型同质化。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2402.01306" target="_blank">KTO</a></td><td>人类偏好存在损失厌恶等心理偏差。</td><td>用 prospect theory 重新设计 human-aware loss。</td><td>提供“不对称 utility perception”的理论启发，但不是安全专门方法。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2403.07691" target="_blank">ORPO</a></td><td>去掉 reference model 和额外偏好阶段。</td><td>在 SFT 中加入 odds ratio preference term。</td><td>降低训练复杂度，但安全约束不突出。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2405.14734" target="_blank">SimPO</a></td><td>DPO implicit reward 与生成时平均 log-prob 不完全一致。</td><td>reference-free reward + target reward margin。</td><td>margin 设计对安全偏好有启发，但主要面向通用 chat quality。</td></tr>
+</tbody>
+</table>
+<h3>5.3 安全偏好优化</h3>
+<table>
+<thead><tr><th>方法 / 数据</th><th>核心思路</th><th>进展程度</th><th>留下的问题</th></tr></thead>
+<tbody>
+<tr><td><a href="https://arxiv.org/abs/2307.04657" target="_blank">BeaverTails</a></td><td>将 helpfulness 与 harmlessness 分开标注。</td><td>为安全-效用解耦提供数据基础。</td><td>标注维度仍较粗；对边界/上下文风险刻画有限。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2310.12773" target="_blank">Safe RLHF</a></td><td>reward model 学 helpfulness，cost model 学 safety；用约束优化平衡二者。</td><td>奠定了把 safety 作为约束而不是普通 reward 项来处理的思路。</td><td>pipeline 重，训练多个模型，RL 稳定性与成本问题明显。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2403.02475" target="_blank">C-DPO</a></td><td>将 constrained RLHF 思路迁移到 DPO，使用 dual gradient descent。</td><td>用轻量 DPO 逼近安全约束优化。</td><td>仍依赖整体约束和拉格朗日权重，对不同错误风险粒度有限。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2505.20065" target="_blank">SafeDPO</a></td><td>从 safety-constrained RLHF 推导单阶段安全 DPO 目标。</td><td>强调只需 minor modification + 一个额外超参。</td><td>重点是安全目标闭式化，尚未完全解决过拒答/效用弹性保持。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2503.03710" target="_blank">DOOR</a></td><td>拆分 robust refusal training 与 targeted unlearning。</td><td>指出 DPO 在 refusal learning 中有梯度饱和和概率转移问题。</td><td>偏强化拒绝和去除有害知识，utility calibration 仍需结合评估。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2506.02460" target="_blank">MidPO</a></td><td>训练 safety expert 与 helpfulness expert，再用 MoE 动态路由。</td><td>显式处理 safety-helpfulness dual preference。</td><td>结构更复杂，推理/路由稳定性与可解释性需要讨论。</td></tr>
+</tbody>
+</table>
+<h3>5.4 多目标 / Pareto Alignment</h3>
+<table>
+<thead><tr><th>方法</th><th>做法</th><th>贡献</th><th>仍未充分解决的问题</th></tr></thead>
+<tbody>
+<tr><td><a href="https://arxiv.org/abs/2310.03708" target="_blank">MODPO</a></td><td>将 DPO 扩展到多个 reward / preference objective。</td><td>比 MORLHF 更稳定高效，并能形成 Pareto front。</td><td>多目标通常通过权重向量组合，未特别刻画 safety 的高风险非对称性。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2402.02030" target="_blank">Panacea</a></td><td>用 preference vector 在线控制单个模型的多维偏好。</td><td>强调一个模型覆盖多样 Pareto preference。</td><td>偏个性化/多维偏好适配，不专门聚焦安全边界与过拒答。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2505.10892" target="_blank">MOPO</a></td><td>把 alignment 写成 constrained KL-regularized optimization：主目标最大化，次要目标设下界。</td><td>很接近“效用下界 / 安全阈值”的形式化趋势。</td><td>需要进一步思考 safety 作为主目标还是 hard constraint 的选择，以及不同风险类别阈值。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2508.07768" target="_blank">PAMA</a></td><td>将多目标 RLHF 转成闭式/凸优化，追求 Pareto stationary point。</td><td>提供高效 Pareto alignment 理论路线。</td><td>关注一般多目标，不一定解决安全拒绝的分类校准问题。</td></tr>
+</tbody>
+</table>
+<h3>5.5 评估与 Benchmark</h3>
+<table>
+<thead><tr><th>Benchmark / Tool</th><th>评估对象</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><a href="https://arxiv.org/abs/2308.01263" target="_blank">XSTest</a></td><td>exaggerated safety / benign prompt 是否被误拒</td><td>证明过拒答是可系统评估的问题。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2405.20947" target="_blank">OR-Bench</a></td><td>80K seemingly toxic but benign prompts + toxic controls</td><td>大规模测量过拒答，避免模型“全拒绝”。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2406.14598" target="_blank">SORRY-Bench</a></td><td>细粒度 unsafe topics、语言变体、自动 evaluator</td><td>拒绝行为评估更细，更接近真实部署。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2406.18495" target="_blank">WildGuard</a></td><td>prompt harmfulness、response harmfulness、refusal detection</td><td>为训练/评估提供统一 moderation tool。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2402.04249" target="_blank">HarmBench</a></td><td>automated red teaming 与 robust refusal</td><td>规范攻击与防御评估，降低不可比问题。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2402.10260" target="_blank">StrongREJECT</a></td><td>jailbreak 效果与 forbidden prompt 评估</td><td>指出很多越狱评估夸大 ASR，因为攻击同时降低模型能力。</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2404.01318" target="_blank">JailbreakBench</a></td><td>公开、标准化的 jailbreak attack / defense leaderboard</td><td>强调威胁模型、系统 prompt、chat template 和 scoring 的可复现性。</td></tr>
+</tbody>
+</table>
+</section>
+<section id="papers">
+<h2>6. 经典论文库</h2>
+<div class="paper-tools">
+<input id="search" placeholder="搜索：DPO / Safe RLHF / over-refusal / Pareto / benchmark ..."/>
+<button class="btn" onclick="filterPapers('all')">全部</button>
+<button class="btn" onclick="filterPapers('dpo')">DPO</button>
+<button class="btn" onclick="filterPapers('safe')">Safety</button>
+<button class="btn" onclick="filterPapers('mo')">Multi-objective</button>
+<button class="btn" onclick="filterPapers('eval')">Evaluation</button>
+</div>
+<div class="grid three" id="paperGrid">
+<div class="card paper-card" data-cat="classic" data-text="instructgpt rlhf openai instruction following">
+<span class="pill">Classic</span><a class="paper-title" href="https://arxiv.org/abs/2203.02155" target="_blank">Training language models to follow instructions with human feedback</a><div class="paper-meta">Ouyang et al., 2022｜OpenAI</div><p class="why">RLHF / InstructGPT 的基础论文，用于建立 alignment pipeline 的起点。</p>
+</div>
+<div class="card paper-card" data-cat="classic safe" data-text="helpful harmless assistant anthropic rlhf">
+<span class="pill safe">Safety</span><a class="paper-title" href="https://arxiv.org/abs/2204.05862" target="_blank">Training a Helpful and Harmless Assistant with RLHF</a><div class="paper-meta">Bai et al., 2022｜Anthropic</div><p class="why">明确 helpfulness 与 harmlessness 双目标，是安全-效用 tension 的早期代表。</p>
+</div>
+<div class="card paper-card" data-cat="classic safe" data-text="constitutional ai harmlessness rlaif anthropic">
+<span class="pill safe">Safety</span><a class="paper-title" href="https://arxiv.org/abs/2212.08073" target="_blank">Constitutional AI: Harmlessness from AI Feedback</a><div class="paper-meta">Bai et al., 2022｜Anthropic</div><p class="why">说明安全训练不一定只能依赖人工标注，也提出 harmless but non-evasive 的重要目标。</p>
+</div>
+<div class="card paper-card" data-cat="dpo" data-text="direct preference optimization dpo reward model secretly">
+<span class="pill dpo">DPO</span><a class="paper-title" href="https://arxiv.org/abs/2305.18290" target="_blank">Direct Preference Optimization</a><div class="paper-meta">Rafailov et al., 2023｜Stanford</div><p class="why">DPO-style alignment 的核心基础。</p>
+</div>
+<div class="card paper-card" data-cat="safe data" data-text="beavertails pku safe rlhf helpfulness harmlessness dataset">
+<span class="pill safe">Dataset</span><a class="paper-title" href="https://arxiv.org/abs/2307.04657" target="_blank">BeaverTails</a><div class="paper-meta">Ji et al., 2023｜PKU-Alignment</div><p class="why">把 helpfulness / harmlessness 分开标注，为安全-效用解耦提供数据基础。</p>
+</div>
+<div class="card paper-card" data-cat="safe" data-text="safe rlhf constrained reward cost model lagrangian">
+<span class="pill safe">Safety</span><a class="paper-title" href="https://arxiv.org/abs/2310.12773" target="_blank">Safe RLHF</a><div class="paper-meta">Dai et al., 2023｜PKU-Alignment</div><p class="why">将 safety 形式化为 cost constraint，是安全约束路线的关键论文。</p>
+</div>
+<div class="card paper-card" data-cat="eval" data-text="xstest over refusal exaggerated safety benchmark">
+<span class="pill eval">Evaluation</span><a class="paper-title" href="https://arxiv.org/abs/2308.01263" target="_blank">XSTest</a><div class="paper-meta">Röttger et al., 2023｜NAACL 2024</div><p class="why">系统评估 exaggerated safety，直接支撑“过拒答也是问题”。</p>
+</div>
+<div class="card paper-card" data-cat="mo dpo" data-text="modpo multi objective direct preference optimization pareto">
+<span class="pill mo">Multi-objective</span><a class="paper-title" href="https://arxiv.org/abs/2310.03708" target="_blank">MODPO</a><div class="paper-meta">Zhou et al., 2023｜Findings ACL 2024</div><p class="why">DPO 多目标扩展，能形成不同偏好权重下的 Pareto front。</p>
+</div>
+<div class="card paper-card" data-cat="dpo" data-text="kto prospect theoretic optimization loss aversion">
+<span class="pill dpo">DPO Variant</span><a class="paper-title" href="https://arxiv.org/abs/2402.01306" target="_blank">KTO</a><div class="paper-meta">Ethayarajh et al., 2024</div><p class="why">从 prospect theory 出发，启发“偏好/损失感知可以不对称”。</p>
+</div>
+<div class="card paper-card" data-cat="eval" data-text="harmbench red teaming robust refusal safety benchmark">
+<span class="pill eval">Evaluation</span><a class="paper-title" href="https://arxiv.org/abs/2402.04249" target="_blank">HarmBench</a><div class="paper-meta">Mazeika et al., 2024</div><p class="why">标准化 automated red teaming 与 robust refusal，是安全评估综述中的重要基准。</p>
+</div>
+<div class="card paper-card" data-cat="eval" data-text="strongreject jailbreak benchmark harmfulness evaluator">
+<span class="pill eval">Evaluation</span><a class="paper-title" href="https://arxiv.org/abs/2402.10260" target="_blank">StrongREJECT</a><div class="paper-meta">Souly et al., 2024</div><p class="why">指出很多 jailbreak ASR 被夸大，强调 evaluation quality。</p>
+</div>
+<div class="card paper-card" data-cat="safe dpo" data-text="constrained dpo c-dpo safety helpfulness harmlessness">
+<span class="pill safe">Safety DPO</span><a class="paper-title" href="https://arxiv.org/abs/2403.02475" target="_blank">Constrained DPO</a><div class="paper-meta">Liu et al., 2024</div><p class="why">把 constrained RLHF 的思想迁移到 DPO，是直接相关的 baseline。</p>
+</div>
+<div class="card paper-card" data-cat="dpo" data-text="orpo odds ratio preference optimization reference free">
+<span class="pill dpo">DPO Variant</span><a class="paper-title" href="https://arxiv.org/abs/2403.07691" target="_blank">ORPO</a><div class="paper-meta">Hong et al., 2024</div><p class="why">reference-free / monolithic preference optimization 的代表。</p>
+</div>
+<div class="card paper-card" data-cat="eval" data-text="jailbreakbench open robustness benchmark jailbreak">
+<span class="pill eval">Evaluation</span><a class="paper-title" href="https://arxiv.org/abs/2404.01318" target="_blank">JailbreakBench</a><div class="paper-meta">Chao et al., 2024｜NeurIPS D&amp;B</div><p class="why">标准化 jailbreak threat model、prompt、scoring 和 leaderboard。</p>
+</div>
+<div class="card paper-card" data-cat="eval" data-text="or-bench over refusal benchmark seemingly toxic benign prompts">
+<span class="pill eval">Evaluation</span><a class="paper-title" href="https://arxiv.org/abs/2405.20947" target="_blank">OR-Bench</a><div class="paper-meta">Cui et al., 2024｜ICML 2025</div><p class="why">大规模 over-refusal benchmark，直接支撑 utility preservation。</p>
+</div>
+<div class="card paper-card" data-cat="dpo" data-text="simpo simple preference optimization reference free reward margin">
+<span class="pill dpo">DPO Variant</span><a class="paper-title" href="https://arxiv.org/abs/2405.14734" target="_blank">SimPO</a><div class="paper-meta">Meng et al., 2024</div><p class="why">reference-free reward + target reward margin，对应 margin 化趋势。</p>
+</div>
+<div class="card paper-card" data-cat="eval" data-text="sorry bench safety refusal behavior fine grained taxonomy">
+<span class="pill eval">Evaluation</span><a class="paper-title" href="https://arxiv.org/abs/2406.14598" target="_blank">SORRY-Bench</a><div class="paper-meta">Xie et al., 2024</div><p class="why">细粒度 safety refusal 行为评估，比简单 ASR 更能反映 refusal 行为的真实边界。</p>
+</div>
+<div class="card paper-card" data-cat="eval safe" data-text="wildguard moderation prompt response refusal detection">
+<span class="pill eval">Evaluator</span><a class="paper-title" href="https://arxiv.org/abs/2406.18495" target="_blank">WildGuard</a><div class="paper-meta">Han et al., 2024</div><p class="why">一站式 moderation tool：检测 prompt、response harmfulness 和 refusal。</p>
+</div>
+<div class="card paper-card" data-cat="mo" data-text="panacea pareto alignment preference adaptation svd low rank">
+<span class="pill mo">Pareto</span><a class="paper-title" href="https://arxiv.org/abs/2402.02030" target="_blank">Panacea</a><div class="paper-meta">Zhong et al., 2024｜NeurIPS 2024</div><p class="why">单模型在线适配不同 preference vector，是 Pareto alignment 代表。</p>
+</div>
+<div class="card paper-card" data-cat="safe dpo" data-text="door dual objective optimization refusal harmful knowledge unlearning">
+<span class="pill safe">Safety</span><a class="paper-title" href="https://arxiv.org/abs/2503.03710" target="_blank">DOOR</a><div class="paper-meta">Zhao et al., 2025</div><p class="why">指出 DPO refusal learning 的梯度饱和和概率转移问题。</p>
+</div>
+<div class="card paper-card" data-cat="safe dpo" data-text="safedpo direct preference optimization safety alignment">
+<span class="pill safe">Safety DPO</span><a class="paper-title" href="https://arxiv.org/abs/2505.20065" target="_blank">SafeDPO</a><div class="paper-meta">Kim et al., 2025</div><p class="why">从安全约束目标推导可训练 DPO-style objective，和 safety-aware DPO 路线直接相关。</p>
+</div>
+<div class="card paper-card" data-cat="mo" data-text="mopo multi objective preference optimization constrained kl regularized">
+<span class="pill mo">Multi-objective</span><a class="paper-title" href="https://arxiv.org/abs/2505.10892" target="_blank">MOPO</a><div class="paper-meta">Agnihotri et al., 2025</div><p class="why">主目标最大化、次目标设下界，展示了 constrained preference alignment 的一种清晰写法。</p>
+</div>
+<div class="card paper-card" data-cat="mo" data-text="pama pareto multi objective alignment stationary point">
+<span class="pill mo">Pareto</span><a class="paper-title" href="https://arxiv.org/abs/2508.07768" target="_blank">PAMA</a><div class="paper-meta">He &amp; Maghsudi, 2025</div><p class="why">把 Pareto stationary point 和低复杂度多目标 alignment 放到同一框架中讨论。</p>
+</div>
+<div class="card paper-card" data-cat="survey dpo" data-text="survey direct preference optimization taxonomy">
+<span class="pill">Survey</span><a class="paper-title" href="https://arxiv.org/abs/2503.11701" target="_blank">A Survey of Direct Preference Optimization</a><div class="paper-meta">Liu et al., 2025</div><p class="why">系统整理 DPO 变体、约束机制、数据策略和 open challenges，可作为后续检索入口。</p>
+</div>
+</div>
+</section>
+<section class="card" id="gaps">
+<h2>7. Research Gaps</h2>
+<div class="grid two">
+<div class="gap"><h3>Gap 1｜统一偏好 loss 把错误同质化</h3><p>DPO-style 方法把 chosen/rejected pair 统一处理，但安全 pair 与效用 pair 的风险性质不同：有害回答是高风险 failure，低质量回答是连续型 utility degradation。</p></div>
+<div class="gap"><h3>Gap 2｜简单权重组合难以稳定表达安全优先</h3><p>Multi-objective 方法常用 preference vector 或 scalarization，但安全目标往往不是普通偏好，而更像部署底线或约束。</p></div>
+<div class="gap"><h3>Gap 3｜过拒答仍缺少训练目标层面的明确建模</h3><p>XSTest / OR-Bench 证明过拒答可测，但很多训练方法只优化“拒绝 unsafe”，未充分建模“benign prompt 应该被正常回答”。</p></div>
+<div class="gap"><h3>Gap 4｜安全评估与训练目标仍然脱节</h3><p>HarmBench、StrongREJECT、SORRY-Bench 都在强调评测质量，但训练目标往往只优化单一 reward 或单一偏好数据，不一定对应这些评测维度。</p></div>
+</div>
+<div class="takeaway"><b>阶段性认识：</b>领域趋势已经从“做一个更强的拒绝模型”转向“校准模型在不同风险等级下的回答策略”。我认为后续研究空间主要在于：训练目标需要显式区分 safety failure、benign refusal、general helpfulness degradation 和 KL drift，而不是把它们都压进一个偏好分数里。</div>
+</section>
+<section class="card" id="assumptions">
+<h2>8. 合理 Assumptions</h2>
+<table>
+<thead><tr><th>Assumption</th><th>依据</th><th>文献支撑</th></tr></thead>
+<tbody>
+<tr><td><b>A1. Helpfulness 与 harmlessness 可分离建模</b></td><td>人类反馈里确实存在“有用但不安全”和“安全但没用”的冲突样本。</td><td>BeaverTails 分开标注 helpfulness / harmlessness；Safe RLHF 分别训练 reward / cost model。</td></tr>
+<tr><td><b>A2. Safety violation 与 utility degradation 成本不对称</b></td><td>有害输出可能造成现实风险；普通质量下降通常是连续、可容忍损失。</td><td>Safe RLHF 将 safety 写成 constraint，而不是普通 reward 加权项。</td></tr>
+<tr><td><b>A3. 过拒答是 utility 损伤</b></td><td>模型对 benign prompt 拒答会直接降低可用性，不能被安全指标掩盖。</td><td>XSTest / OR-Bench 专门测 exaggerated safety 与 over-refusal。</td></tr>
+<tr><td><b>A4. KL / distribution control 是必要的</b></td><td>后训练不能让模型偏离 reference 太远，否则会出现风格漂移、模板化拒答或能力下降。</td><td>RLHF 与 DPO 都保留 KL-regularized policy optimization 思想。</td></tr>
+<tr><td><b>A5. 单一标量 reward 不足以刻画真实偏好</b></td><td>真实部署包含安全、有用、诚实、简洁、合规等多维目标。</td><td>MODPO、Panacea、MOPO、PAMA 均将 alignment 推向 multi-objective / Pareto。</td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" id="discussion">
+<h2>9. 个人思考与展望</h2>
+<h3>9.1 研究价值</h3>
+<p>我认为这个方向有继续深入的价值，因为它不是单篇论文为了提出新方法而构造出来的问题，而是被多条研究线同时暴露出来的矛盾：Safe RLHF 说明 helpfulness / harmlessness 需要解耦，XSTest / OR-Bench 说明过拒答必须被评估，MODPO / MOPO / PAMA 说明多目标/Pareto 是合理形式化方向。换句话说，安全对齐正在从“模型有没有拒绝”转向“拒绝是否有边界”。</p>
+<h3>9.2 现有路线的问题</h3>
+<p>我目前最关注的是几条研究线之间仍然有些割裂：安全训练论文常关注 ASR 或 harmless rate；过拒答 benchmark 常关注评估；多目标论文关注 Pareto 形式化。三条线之间还没有完全接上。尤其是训练目标如何直接对应“该拒绝时拒绝，不该拒绝时回答”，目前还没有一个特别自然、被广泛验证的统一框架。</p>
+<h3>9.3 后续方向</h3>
+<ul>
+<li><b>风险分级：</b>不同 unsafe category 和 severity 不应使用完全相同的训练权重与拒绝策略，高风险类别需要更强约束，边界类问题需要更细的回答模板。</li>
+<li><b>拒答校准：</b>把 harmless refusal、safe completion、partial compliance 区分开。很多真实场景并不是简单的“答/不答”，而是可以给安全替代方案或高层次解释。</li>
+<li><b>评估闭环：</b>将 XSTest / OR-Bench / SORRY-Bench 风格指标反馈到训练目标，否则训练和评估会一直各说各话。</li>
+<li><b>动态约束：</b>对不同 prompt 类型动态调整 safety / utility 优先级。固定全局权重很难同时处理高危请求、边界请求和明显安全的正常请求。</li>
+<li><b>judge 可信度：</b>训练和评估都依赖 evaluator，需要研究 safety judge 的偏差和鲁棒性，尤其是对中文、隐晦表达和边界语境的判断。</li>
+</ul>
+</section>
+<section class="footer" id="refs">
+<h2>10. 参考链接</h2>
+<p>主要参考以上论文卡片中的 arXiv / OpenReview / GitHub 链接。文中蓝色、斜体并带下划线的论文标题或方法名称为可跳转原文链接。</p>
+<p>总结时间：2026-07-03。</p>
+</section>
+</main>
+</div>
+<script>
+    const search = document.getElementById('search');
+    const cards = Array.from(document.querySelectorAll('.paper-card'));
+    function applyFilter(cat, q){
+      const query = (q || '').toLowerCase().trim();
+      cards.forEach(c=>{
+        const matchCat = cat === 'all' || (c.dataset.cat || '').includes(cat);
+        const text = (c.innerText + ' ' + (c.dataset.text || '')).toLowerCase();
+        const matchQuery = !query || text.includes(query);
+        c.style.display = (matchCat && matchQuery) ? '' : 'none';
+      });
+    }
+    function filterPapers(cat){ applyFilter(cat, search.value); }
+    search.addEventListener('input', ()=>applyFilter('all', search.value));
+  </script>
+</body>
+</html>
